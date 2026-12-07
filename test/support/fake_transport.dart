@@ -66,7 +66,7 @@ class FakeTransport implements Transport {
               ];
       case '/goods/normal/skus':
         data = [
-          {'skuId': 'demo-sku', 'name': '常温水'},
+          {'skuId': 'demo-sku', 'name': '热水'},
         ];
       case '/goods/normal/details':
         data = {'imei': 'demo-imei'};

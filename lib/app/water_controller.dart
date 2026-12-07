@@ -406,7 +406,7 @@ class WaterController extends ChangeNotifier {
         }
       } else {
         final choices = await drinking.skus(a, d);
-        final selected = DrinkingApi.ambientSku(choices);
+        final selected = DrinkingApi.hotSku(choices);
         final sku = selected.id;
         await _save(Stage.preparing, {
           'skuId': sku,

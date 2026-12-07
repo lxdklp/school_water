@@ -416,43 +416,44 @@ void main() {
     expect(c.history.single.stage, Stage.resolvedByUser);
     expect(c.active, isFalse);
   });
-  test('always uses ambient SKU even when hot water is first', () async {
-    for (final reverse in [false, true]) {
+  test('uses hot SKU with hot-only and mixed device specifications', () async {
+    for (final scenario in ['hotOnly', 'hotFirst', 'hotLast']) {
       final fake = WaterSpecsTransport();
-      if (reverse) fake.rows = (fake.rows as List).reversed.toList();
+      if (scenario == 'hotOnly') {
+        fake.rows = [
+          {'skuId': 'hot', 'name': '热水'},
+        ];
+      }
+      if (scenario == 'hotLast') {
+        fake.rows = (fake.rows as List).reversed.toList();
+      }
       final d = await ready(fake: fake);
       final c = d.drinking;
       await c.start();
       expect(c.session!.stage, Stage.awaitingWork);
-      expect(c.session!.context['skuName'], '常温水');
-      final body = fake.requests
-          .singleWhere((r) => r.path == '/goods/water/unlock')
-          .body!;
-      expect(Uri.splitQueryString(body)['skuId'], 'cold');
-      expect(
-        fake.requests
-            .where((r) => r.path == '/goods/water/sync')
-            .every((r) => Uri.splitQueryString(r.body!)['skuId'] == 'cold'),
-        isTrue,
-      );
+      expect(c.session!.context['skuName'], '热水');
+      for (final path in ['/goods/water/sync', '/goods/water/unlock']) {
+        final body = fake.requests.singleWhere((r) => r.path == path).body!;
+        expect(Uri.splitQueryString(body)['skuId'], 'hot');
+      }
       await c.start();
       expect(count(d, '/goods/water/unlock'), 1);
       d.dispose();
     }
   });
-  test('missing, ambiguous ambient SKU and failed precheck never enter billing preparation', () async {
-    for (final condition in ['hotOnly', 'empty', 'ambiguous', 'precheck']) {
+  test('missing, ambiguous hot SKU and failed precheck never enter billing preparation', () async {
+    for (final condition in ['coldOnly', 'empty', 'ambiguous', 'precheck']) {
       final fake = WaterSpecsTransport();
-      if (condition == 'hotOnly') {
+      if (condition == 'coldOnly') {
         fake.rows = [
-          {'skuId': 'hot', 'name': '热水'},
+          {'skuId': 'cold', 'name': '常温水'},
         ];
       }
       if (condition == 'empty') fake.rows = [];
       if (condition == 'ambiguous') {
         fake.rows = [
-          {'skuId': 'cold1', 'name': '常温水'},
-          {'skuId': 'cold2', 'name': '常温水'},
+          {'skuId': 'hot1', 'name': '热水'},
+          {'skuId': 'hot2', 'name': '热水'},
         ];
       }
       if (condition == 'precheck') fake.failPath = '/goods/water/sync';
@@ -460,8 +461,13 @@ void main() {
       final c = d.drinking;
       await c.start();
       expect(c.session!.stage, Stage.preflightFailed);
+      if (condition == 'coldOnly') {
+        expect(c.error, '平台返回的水温规格中没有「热水」。当前规格：常温水');
+        expect(count(d, '/goods/water/sync'), 0);
+      }
       expect(c.canStart, isTrue);
       expect(c.history, isEmpty);
+      expect(count(d, '/payChannelRoute/addUserAfterPayChannel'), 0);
       expect(count(d, '/goods/water/unlock'), 0);
       expect(c.session!.drinkingWriteMayHaveBeenSent, isFalse);
       d.dispose();
@@ -552,51 +558,48 @@ void main() {
       }
     },
   );
-  test(
-    'existing hot-water session retains its original SKU on read-only recovery',
-    () async {
-      final store = MemoryStore();
-      final original = await ready(store: store);
-      final c = original.drinking;
-      await original.journal.save(
-        Session(
-          id: 'existing-hot-session',
-          accountScope: c.account!.scope,
-          origin: c.account!.origin,
-          platform: c.platform,
-          device: c.device!,
-          stage: Stage.working,
-          intentAt: DateTime.now().toUtc(),
-          context: {
-            'usePoints': true,
-            'skuId': 'hot',
-            'skuName': '热水',
-            'unlockAttempted': true,
-            'initialOrderNo': 'existing-order',
-            'everWorked': true,
-          },
-        ),
-      );
-      original.dispose();
-      final restored = TestDependencies(
-        store: store,
-        fake: FakeTransport(latency: Duration.zero),
-      );
-      await restored.initialize();
-      expect(restored.drinking.session!.context['skuId'], 'hot');
-      await restored.drinking.refreshSession();
-      await restored.drinking.start();
-      final sync = restored.fake!.requests.singleWhere(
-        (r) => r.path == '/goods/water/sync',
-      );
-      expect(Uri.splitQueryString(sync.body!)['skuId'], 'hot');
-      expect(
-        restored.fake!.requests.any((r) => r.path == '/goods/water/unlock'),
-        isFalse,
-      );
-      restored.dispose();
-    },
-  );
+  test('existing ambient-water session retains its original SKU on read-only recovery', () async {
+    final store = MemoryStore();
+    final original = await ready(store: store);
+    final c = original.drinking;
+    await original.journal.save(
+      Session(
+        id: 'existing-ambient-session',
+        accountScope: c.account!.scope,
+        origin: c.account!.origin,
+        platform: c.platform,
+        device: c.device!,
+        stage: Stage.working,
+        intentAt: DateTime.now().toUtc(),
+        context: {
+          'usePoints': true,
+          'skuId': 'cold',
+          'skuName': '常温水',
+          'unlockAttempted': true,
+          'initialOrderNo': 'existing-order',
+          'everWorked': true,
+        },
+      ),
+    );
+    original.dispose();
+    final restored = TestDependencies(
+      store: store,
+      fake: FakeTransport(latency: Duration.zero),
+    );
+    await restored.initialize();
+    expect(restored.drinking.session!.context['skuId'], 'cold');
+    await restored.drinking.refreshSession();
+    await restored.drinking.start();
+    final sync = restored.fake!.requests.singleWhere(
+      (r) => r.path == '/goods/water/sync',
+    );
+    expect(Uri.splitQueryString(sync.body!)['skuId'], 'cold');
+    expect(
+      restored.fake!.requests.any((r) => r.path == '/goods/water/unlock'),
+      isFalse,
+    );
+    restored.dispose();
+  });
   test(
     'silent unchanged polling does not publish loading or metadata changes',
     () async {

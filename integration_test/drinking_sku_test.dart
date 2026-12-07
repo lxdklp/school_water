@@ -42,7 +42,7 @@ class MultiSkuFake extends FakeTransport {
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  testWidgets('ambient water only with fake billing', (tester) async {
+  testWidgets('hot water only with fake billing', (tester) async {
     final fake = MultiSkuFake();
     final d = TestDependencies(store: MemoryStore(), fake: fake);
     await d.initialize();
@@ -59,7 +59,7 @@ void main() {
     expect(find.text('选择水温'), findsNothing);
     expect(find.text('刷新状态'), findsNothing);
     expect(find.text('正在读取状态'), findsNothing);
-    expect(d.drinking.session!.context['skuId'], 'mock-cold');
+    expect(d.drinking.session!.context['skuId'], 'mock-hot');
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(d.drinking.session!.stage, Stage.working);

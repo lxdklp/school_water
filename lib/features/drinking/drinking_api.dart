@@ -126,8 +126,8 @@ class DrinkingApi {
     for (final item in data) {
       final row = objectMap(item);
       final id = requiredId(row['skuId']);
-      // `name` is the actual returned field (e.g. 热水 / 常温水). Price/unit
-      // semantics are unverified and must not be inferred as a billing rate.
+      // name 是接口返回的水温名称, 例如热水或常温水.
+      // 价格和单位字段的含义尚未确认, 不能用来推断费率.
       final name = scalarId(row['name']) ?? '未命名水温规格';
       final old = result[id];
       if (old != null && old.name != name) {
@@ -142,10 +142,15 @@ class DrinkingApi {
     return List.unmodifiable(result.values);
   }
 
-  static DrinkingSku ambientSku(List<DrinkingSku> choices) {
-    final matches = choices.where((sku) => sku.name == '常温水').toList();
-    if (matches.isEmpty) throw const ApiFailure('该设备没有常温水规格，无法开始喝水');
-    if (matches.length != 1) throw const ApiFailure('该设备存在多个常温水规格，请在官方客户端核对');
+  static DrinkingSku hotSku(List<DrinkingSku> choices) {
+    final matches = choices.where((sku) => sku.name == '热水').toList();
+    if (matches.isEmpty) {
+      final names = choices.map((sku) => sku.name).toSet();
+      final preview = names.take(4).join('、');
+      final more = names.length > 4 ? '等 ${names.length} 种' : '';
+      throw ApiFailure('平台返回的水温规格中没有「热水」。当前规格：$preview$more');
+    }
+    if (matches.length != 1) throw const ApiFailure('该设备存在多个热水规格，请在官方客户端核对');
     return matches.single;
   }
 

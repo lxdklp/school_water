@@ -267,7 +267,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     d.dispose();
   });
-  testWidgets('single tap uses ambient water without any confirmation dialog', (
+  testWidgets('single tap uses hot water without any confirmation dialog', (
     tester,
   ) async {
     final fake = WaterChoiceFake();
@@ -286,8 +286,8 @@ void main() {
     expect(find.text('刷新状态'), findsNothing);
     expect(find.text('正在读取状态'), findsNothing);
     expect(find.text('我已在官方客户端确认结束'), findsNothing);
-    expect(d.drinking.session!.context['skuId'], 'cold');
-    expect(d.drinking.session!.context['skuName'], '常温水');
+    expect(d.drinking.session!.context['skuId'], 'hot');
+    expect(d.drinking.session!.context['skuName'], '热水');
     expect(
       fake.requests.where((r) => r.path == '/goods/water/unlock').length,
       1,
